@@ -34,7 +34,7 @@ export function createOriginalMesh(
   );
   return {
     indexBuffer,
-    uvBuffer,
+    uvBuffer,        // retained for compatibility (e.g. impostors); not used for color now
     normalsBuffer,
     vertexBuffer,
     vertexCount: getVertexCount(mesh.positions),

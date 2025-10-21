@@ -18,12 +18,12 @@ export interface SerializedNaniteObject {
     ParsedMesh,
     | 'vertexCount'
     | 'positionsStride'
-    // | 'verticesAndAttributes'
     | 'verticesAndAttributesStride'
-    // | 'indices'
     | 'indicesCount'
     | 'bounds'
   >;
+  // NEW: palette metadata (data in .bin)
+  paletteCount?: number; // number of vec3 entries stored in .bin palette block
   // meshletIndexBufferData: number[] | Uint32Array;
 }
 

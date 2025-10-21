@@ -7,11 +7,13 @@ import {
   SHADING_MODE_HW_SW_IMPOSTOR,
   SHADING_MODE_NORMALS,
 } from '../../constants.ts';
+import { BUFFER_SCENE_PALETTE } from '../../scene/scenePalette.ts';
 
 export const SHADER_PARAMS = {
   bindings: {
     renderUniforms: 0,
     softwareRasterizerResult: 1,
+    scenePalette: 2, // NEW
   },
 };
 
@@ -29,7 +31,7 @@ ${SNIPPET_SHADING_UNLIT}
 
 ${RenderUniformsBuffer.SHADER_SNIPPET(b.renderUniforms)}
 ${BUFFER_SOFTWARE_RASTERIZER_RESULT(b.softwareRasterizerResult, 'read')}
-
+${BUFFER_SCENE_PALETTE(b.scenePalette)}
 
 @vertex
 fn main_vs(
@@ -68,18 +70,17 @@ fn main_fs(
   let shadingMode = getShadingMode(_uniforms.flags);
 
   if (shadingMode == ${SHADING_MODE_NORMALS}u) {
-    // decode normal only for the normals debug view
-    let nx = f32((swRasterizerResU32 >> 8) & 0xff) / 255.0;
-    let ny = f32(swRasterizerResU32 & 0xff) / 255.0;
-    let nUnpacked: vec3f = normalize(decodeOctahedronNormal(vec2f(nx, ny)));
-    result.color = vec4f(abs(nUnpacked.xyz), 1.0);
+    // Normals are no longer stored in SW payload. Show placeholder (magenta).
+    result.color = vec4f(1.0, 0.0, 1.0, 1.0);
 
   } else if (shadingMode == ${SHADING_MODE_HW_SW_IMPOSTOR}u) {
     result.color = vec4f(0., 1., 0., 1.);
 
   } else {
-    // Unlit shaded view: flat grey, no normals/texture access here
-    result.color = vec4f(unlitColor(), 1.0);
+    // Unlit shaded view: resolve palette color from 16-bit index
+    let palIdx: u32 = swRasterizerResU32 & 0x0000ffffu;
+    let c: vec3f = _scenePalette[palIdx];
+    result.color = vec4f(c, 1.0);
   }
 
   return result;

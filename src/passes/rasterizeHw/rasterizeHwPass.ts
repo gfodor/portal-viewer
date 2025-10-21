@@ -12,6 +12,8 @@ import {
 import { PassCtx } from '../passCtx.ts';
 import { NaniteObject } from '../../scene/naniteObject.ts';
 import { SHADER_CODE, SHADER_PARAMS } from './rasterizeHwPass.wgsl.ts';
+import { assertIsGPUTextureView } from '../../utils/webgpu.ts';
+import { bindScenePalette } from '../../scene/scenePalette.ts';
 
 export class RasterizeHwPass {
   public static NAME: string = 'RasterizeHwPass';
@@ -102,7 +104,10 @@ export class RasterizeHwPass {
         buffers.bindDrawnMeshletsList(b.drawnMeshletIds),
         naniteObject.bindInstanceTransforms(b.instancesTransforms),
         buffers.bindVertexPositions(b.vertexPositions),
+        buffers.bindVertexNormals(b.vertexNormals),
+        buffers.bindVertexColorIdx(b.vertexColorIdx),
         buffers.bindIndexBuffer(b.indexBuffer),
+        bindScenePalette(b.scenePalette, device),
       ]
     );
   };

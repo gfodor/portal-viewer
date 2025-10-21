@@ -31,6 +31,8 @@ export interface ParsedMesh {
   indices: Uint32Array;
   indicesCount: number;
   bounds: Bounds3d;
+  // @ts-ignore - used dynamically by loaders/importers
+  vertexColorIdx?: Uint16Array;
 }
 
 export async function loadObjFile(
@@ -39,7 +41,6 @@ export async function loadObjFile(
 ): Promise<ParsedMesh> {
   const mesh = new Mesh(objText) as ObjMesh;
   cleanupRawOBJData(mesh, scale);
-  // console.log(mesh);
 
   const vertexCountInitial = getVertexCount(mesh.vertices);
   const indicesInitial = copyToTypedArray(Uint32Array, mesh.indices);
@@ -66,7 +67,7 @@ export async function loadObjFile(
     strideF32
   );
 
-  return {
+  const result: ParsedMesh = {
     vertexCount: attributes.vertexCount,
     positions: attributes.positions,
     positionsStride: BYTES_VEC3,
@@ -78,6 +79,10 @@ export async function loadObjFile(
     verticesAndAttributesStride: strideBytes,
     bounds: calculateBounds(attributes.positions),
   };
+
+  (result as any).vertexColorIdx = new Uint16Array(result.vertexCount);
+
+  return result;
 }
 
 const hasNormals = (mesh: ObjMesh) => {

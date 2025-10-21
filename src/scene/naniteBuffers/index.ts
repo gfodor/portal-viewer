@@ -19,6 +19,7 @@ import {
 import { createMeshletsDataBuffer } from './meshletsDataBuffer.ts';
 import { createOctahedronNormals } from './vertexNormalsBuffer.ts';
 import { createNaniteVertexPositionsBuffer } from './vertexPositionsBuffer.ts';
+import { BUFFER_VERTEX_COLOR_IDX, createVertexColorIdxBuffer } from './vertexColorIndicesBuffer.ts';
 
 export const BUFFER_INDEX_BUFFER = (bindingIdx: number) => /* wgsl */ `
 
@@ -44,6 +45,7 @@ export class NaniteObjectBuffers {
   public readonly vertexPositionsBuffer: GPUBuffer = undefined!;
   public readonly vertexNormalsBuffer: GPUBuffer = undefined!;
   public readonly vertexUVsBuffer: GPUBuffer = undefined!;
+  public readonly vertexColorIdxBuffer: GPUBuffer = undefined!;
 
   ///////////////
   // buffers that hold per-frame data
@@ -85,6 +87,14 @@ export class NaniteObjectBuffers {
       loadedObj.normals
     );
     this.vertexUVsBuffer = originalMesh.uvBuffer;
+    {
+      const vertCount = loadedObj.vertexCount ?? (loadedObj.positions.length / 3);
+      let idx: Uint16Array | undefined = (loadedObj as any).vertexColorIdx;
+      if (!idx || idx.length !== vertCount) {
+        idx = new Uint16Array(vertCount); // all zeros -> default palette entry
+      }
+      this.vertexColorIdxBuffer = createVertexColorIdxBuffer(device, name, idx);
+    }
     this.meshletsDataBuffer = createMeshletsDataBuffer(
       device,
       name,
@@ -128,6 +138,11 @@ export class NaniteObjectBuffers {
   bindVertexUVs = (bindingIdx: number): GPUBindGroupEntry => ({
     binding: bindingIdx,
     resource: { buffer: this.vertexUVsBuffer },
+  });
+
+  bindVertexColorIdx = (bindingIdx: number): GPUBindGroupEntry => ({
+    binding: bindingIdx,
+    resource: { buffer: this.vertexColorIdxBuffer },
   });
 
   bindMeshletData = (bindingIdx: number): GPUBindGroupEntry => ({
@@ -273,3 +288,5 @@ function createIndexBuffer(
       extraUsage,
   });
 }
+
+export { BUFFER_VERTEX_COLOR_IDX }; // re-export for shader includes

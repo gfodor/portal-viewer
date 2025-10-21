@@ -27,31 +27,23 @@ import {
 import { createInstancesData, createGrid } from '../../scene/instancesData.ts';
 import { mat4 } from 'wgpu-matrix';
 import {
-  createMeshletsDataBuffer,
   uploadMeshletsToGPU,
 } from '../../scene/naniteBuffers/meshletsDataBuffer.ts';
-import { createDrawnMeshletsBuffer } from '../../scene/naniteBuffers/drawnMeshletsBuffer.ts';
-import {
-  createOctahedronNormals,
-  decodeOctahedronNormal,
-} from '../../scene/naniteBuffers/vertexNormalsBuffer.ts';
-
-// import '../../lib/meshoptimizer.d.ts';
-// import '../../lib/metis.d.ts';
+import { setScenePalette, getScenePaletteData } from '../../scene/scenePalette.ts';
 
 const RESULT_SIZE: Dimensions = {
   width: 64,
   height: 64,
 };
 const PREVIEW_PATH_D = relativePath(import.meta, '__test__/test_preview.d.png');
-const PREVIEW_PATH_N = relativePath(import.meta, '__test__/test_preview.n.png');
+const PREVIEW_PATH_C = relativePath(import.meta, '__test__/test_preview.c.png');
 const SNAPSHOT_FILE_D = relativePath(
   import.meta,
   '__test__/ImpostorsRenderer.d.snapshot.bin'
 );
-const SNAPSHOT_FILE_N = relativePath(
+const SNAPSHOT_FILE_C = relativePath(
   import.meta,
-  '__test__/ImpostorsRenderer.n.snapshot.bin'
+  '__test__/ImpostorsRenderer.c.snapshot.bin'
 );
 
 const OBJ_NAME = 'RasterizeSwPass-obj';
@@ -59,17 +51,22 @@ const OBJ_NAME = 'RasterizeSwPass-obj';
 const VERTEX_POSITIONS = [
   [0, 0.5, 0.0, 1.0],
   [-0.75, -0.5, 0.0, 1.0],
-  [0.75, -0.5, 0.0, 1.0], // remember: CCW vs CW (ALWAYS USE CCW)
+  [0.75, -0.5, 0.0, 1.0], // CCW
 ].flat();
-const VERTEX_NORMALS = [
-  [1, 0, 0],
-  [0, 1, 0],
-  [0, 0, 1],
-].flat();
+
+// Each vertex references a different palette color: 0,1,2
+const VERTEX_COLOR_IDX = [0, 1, 2];
 const INDEX_BUFFER = [0, 1, 2];
 
 Deno.test('RasterizeSwPass', async () => {
   const [device, reportWebGPUErrAsync] = await createGpuDevice_TESTS();
+
+  // small test palette: red, green, blue
+  setScenePalette(device, new Float32Array([
+    1, 0, 0,
+    0, 1, 0,
+    0, 0, 1,
+  ]));
 
   const uniforms = new RenderUniformsBuffer(device);
 
@@ -100,14 +97,14 @@ Deno.test('RasterizeSwPass', async () => {
 
   // read back
   const resultData = await readBufferToCPU(Uint32Array, resultReadbackBuffer);
-  // printTypedArray('resultData', resultData);
 
   // cleanup
   device.destroy();
 
   const pixelCount = resultData.length;
   const depthData = new Uint32Array(pixelCount);
-  const normalsData = new Uint32Array(pixelCount);
+  const colorData = new Uint32Array(pixelCount);
+  const palette = getScenePaletteData()!; // Float32Array of rgb triplets
 
   for (let i = 0; i < pixelCount; i++) {
     const data = resultData[i];
@@ -117,25 +114,23 @@ Deno.test('RasterizeSwPass', async () => {
 
     depthData[i] = data >> 16;
 
-    // decode normals
-    const nOctahedr = resultData[i] & 0x0000ffff;
-    const n = decodeOctahedronNormal(
-      u8_to_f32(nOctahedr >> 8), //
-      u8_to_f32(nOctahedr)
-    );
-    normalsData[i] =
-      (f32_to_u8(n[0]) << 16) | //
-      (f32_to_u8(n[1]) << 8) |
-      f32_to_u8(n[2]);
+    // decode palette color
+    const palIdx = data & 0x0000ffff;
+    const r = palette[palIdx * 3];
+    const g = palette[palIdx * 3 + 1];
+    const b = palette[palIdx * 3 + 2];
+
+    colorData[i] =
+      (f32_to_u8(r) << 16) |
+      (f32_to_u8(g) << 8) |
+      f32_to_u8(b);
   }
 
-  // const PREVIEW_PATH = relativePath(import.meta, '__test__/test_preview.png');
-  // await writePng(resultData.buffer, RESULT_SIZE, PREVIEW_PATH);
   await writePng(depthData.buffer, RESULT_SIZE, PREVIEW_PATH_D);
-  await writePng(normalsData.buffer, RESULT_SIZE, PREVIEW_PATH_N);
+  await writePng(colorData.buffer, RESULT_SIZE, PREVIEW_PATH_C);
 
   await assertBinarySnapshot(SNAPSHOT_FILE_D, depthData.buffer);
-  await assertBinarySnapshot(SNAPSHOT_FILE_N, normalsData.buffer);
+  await assertBinarySnapshot(SNAPSHOT_FILE_C, colorData.buffer);
 });
 
 function createMockNaniteObject(device: GPUDevice) {
@@ -147,10 +142,12 @@ function createMockNaniteObject(device: GPUDevice) {
     `${OBJ_NAME}-vertices`,
     ensureTypedArray(Float32Array, VERTEX_POSITIONS)
   );
-  mockBuffers.vertexNormalsBuffer = createOctahedronNormals(
+
+  // NEW: vertex color indices buffer
+  mockBuffers.vertexColorIdxBuffer = createGPU_StorageBuffer(
     device,
-    OBJ_NAME,
-    ensureTypedArray(Float32Array, VERTEX_NORMALS)
+    `${OBJ_NAME}-vertexColorIdx`,
+    ensureTypedArray(Uint32Array, VERTEX_COLOR_IDX) // store as u32 for SSBO
   );
 
   // index buffer

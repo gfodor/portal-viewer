@@ -12,6 +12,7 @@ import {
 import { SHADER_PARAMS, SHADER_CODE } from './rasterizeCombine.wgsl.ts';
 import { PassCtx } from '../passCtx.ts';
 import { cmdDrawFullscreenTriangle } from '../_shaderSnippets/fullscreenTriangle.wgsl.ts';
+import { bindScenePalette } from '../../scene/scenePalette.ts';
 
 export class RasterizeCombine {
   public static NAME: string = 'RasterizeCombine';
@@ -40,18 +41,8 @@ export class RasterizeCombine {
           {
             format: outTextureFormat,
             blend: {
-              // color is based on the alpha from the shader's output.
-              // So we can decide in code. But it also has a discard() there.
-              color: {
-                srcFactor: 'src-alpha',
-                dstFactor: 'one-minus-src-alpha',
-                operation: 'add',
-              },
-              alpha: {
-                srcFactor: 'one',
-                dstFactor: 'one',
-                operation: 'add',
-              },
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              alpha: { srcFactor: 'one', dstFactor: 'one', operation: 'add' },
             },
           },
         ],
@@ -70,13 +61,13 @@ export class RasterizeCombine {
       hdrRenderTexture,
       rasterizerSwResult,
       depthTexture,
+      device,
     } = ctx;
     assertIsGPUTextureView(hdrRenderTexture);
 
     const renderPass = cmdBuf.beginRenderPass({
       label: RasterizeCombine.NAME,
       colorAttachments: [
-        // do not clear!
         useColorAttachment(hdrRenderTexture, getClearColorVec3(), 'load'),
       ],
       depthStencilAttachment: useDepthStencilAttachment(depthTexture, 'load'),
@@ -105,10 +96,8 @@ export class RasterizeCombine {
       this.pipeline,
       [
         globalUniforms.createBindingDesc(b.renderUniforms),
-        {
-          binding: b.softwareRasterizerResult,
-          resource: { buffer: rasterizerSwResult },
-        },
+        { binding: b.softwareRasterizerResult, resource: { buffer: rasterizerSwResult } },
+        bindScenePalette(b.scenePalette, device),
       ]
     );
   };

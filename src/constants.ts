@@ -24,6 +24,7 @@ export type CameraOpts = {
 };
 
 export const BYTES_U8 = 1;
+export const BYTES_U16 = 2; // NEW: used for 16-bit palette indices
 export const BYTES_F32 = 4;
 export const BYTES_U32 = 4;
 export const BYTES_U64 = 8;

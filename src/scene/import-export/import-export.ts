@@ -27,6 +27,7 @@ import {
   MODELS_DIR,
   VERTS_IN_TRIANGLE,
 } from '../../constants.ts';
+import { setScenePalette } from '../scenePalette.ts';
 
 export async function exportToFile(
   device: GPUDevice,
@@ -45,8 +46,16 @@ export async function exportToFile(
     naniteObject.buffers.indexBuffer
   );
 
+  // For now, we assume current scene palette has been set elsewhere (default grey if none).
+  // The per-vertex indices live in parsedMesh.vertexColorIdx (zeros by default).
+  const paletteDataF32 = new Float32Array([ /* Placeholder: single grey or actual scene palette stored elsewhere */ ]);
+  const hasIdx = (parsedMesh as any).vertexColorIdx instanceof Uint16Array;
+  const vertexColorIdxU16: Uint16Array = hasIdx
+    ? (parsedMesh as any).vertexColorIdx
+    : new Uint16Array(parsedMesh.vertexCount);
+
   const serializedNaniteObj: SerializedNaniteObject = {
-    exporterVersion: 0,
+    exporterVersion: 1,
     name: naniteObject.name,
     bounds: naniteObject.bounds,
     allMeshlets,
@@ -55,18 +64,16 @@ export async function exportToFile(
     parsedMesh: {
       vertexCount: parsedMesh.vertexCount,
       positionsStride: parsedMesh.positionsStride,
-      // verticesAndAttributes: parsedMesh.verticesAndAttributes, // binary
       verticesAndAttributesStride: parsedMesh.verticesAndAttributesStride,
-      // indices: parsedMesh.indices, // binary
       indicesCount: parsedMesh.indicesCount,
       bounds: parsedMesh.bounds,
     },
-    // meshletIndexBufferData, // binary
+    // NEW: palette metadata; actual palette block goes into .bin
+    paletteCount: Math.floor(paletteDataF32.length / 3),
   };
 
   const str = JSON.stringify(serializedNaniteObj, (_key, value) => {
     if (value !== undefined) {
-      // console.log(key, getClassName(value));
       if (value instanceof Float32Array || value instanceof Uint32Array) {
         return Array.from(value);
       }
@@ -75,15 +82,20 @@ export async function exportToFile(
   });
   await Deno.writeTextFile(outputPathJson, str);
 
-  // write binary file
+  // write binary file blocks in order:
+  // verticesAndAttributes | indices | meshletIndices | palette (f32*3) | vertexColorIdx (u16)
   const fileBin = await Deno.create(outputPathBin);
   const writerBin = fileBin.writable.getWriter();
-  console.log(`Writing vertex buffer: ${formatBytes(parsedMesh.verticesAndAttributes.byteLength)}`); // prettier-ignore
+  console.log(`Writing vertex buffer: ${formatBytes(parsedMesh.verticesAndAttributes.byteLength)}`);
   await writeTypedArray(writerBin, parsedMesh.verticesAndAttributes);
-  console.log(`Writing original index buffer: ${formatBytes(parsedMesh.indices.byteLength)}`); // prettier-ignore
+  console.log(`Writing original index buffer: ${formatBytes(parsedMesh.indices.byteLength)}`);
   await writeTypedArray(writerBin, parsedMesh.indices);
-  console.log(`Writing meshlets' index buffer: ${formatBytes(meshletIndexBufferData.byteLength)}`); // prettier-ignore
+  console.log(`Writing meshlets' index buffer: ${formatBytes(meshletIndexBufferData.byteLength)}`);
   await writeTypedArray(writerBin, meshletIndexBufferData);
+  console.log(`Writing palette: ${formatBytes(paletteDataF32.byteLength)}`);
+  await writerBin.write(new Uint8Array(paletteDataF32.buffer));
+  console.log(`Writing vertexColorIdx: ${formatBytes(vertexColorIdxU16.byteLength)}`);
+  await writerBin.write(new Uint8Array(vertexColorIdxU16.buffer));
   await writerBin.close();
 }
 
@@ -128,6 +140,12 @@ export async function importFromFile(
     ),
     indices: ensureTypedArray(Uint32Array, binaryFileContent.indices),
   };
+  // NEW: attach per-vertex color index data to parsedMesh so NaniteObjectBuffers can upload it
+  (parsedMesh as any).vertexColorIdx = binaryFileContent.vertexColorIdx;
+
+  // Ensure scene palette is set from imported data (per-scene)
+  setScenePalette(device, binaryFileContent.palette);
+
   const originalMesh = createOriginalMesh(device, name, parsedMesh);
 
   // create nanite buffers
@@ -221,27 +239,31 @@ async function readObjectBinaryFile(
     bytesBuffer.slice(offset, offset + verticesBytes)
   );
   offset += verticesBytes;
-  assertByteSize('vertex buffer', verticesAndAttributes, verticesBytes);
-  // assertSameBuffer(mesh.verticesAndAttributes, verticesAndAttributes);
 
   // mesh index buffer
   const indices = new Uint32Array(
     bytesBuffer.slice(offset, offset + indicesBytes)
   );
   offset += indicesBytes;
-  assertByteSize('index buffer', indices, indicesBytes);
-  // assertSameBuffer(mesh.indices, indices);
 
   // meshlet index buffer
-  const meshletIndices = new Uint32Array(bytesBuffer.slice(offset));
-  assertByteSize('meshlet indices buffer', meshletIndices, meshletIndicesBytes);
-  /*const jsonData = ensureTypedArray(
-    Uint32Array,
-    jsonObj.meshletIndexBufferData
+  const meshletIndices = new Uint32Array(
+    bytesBuffer.slice(offset, offset + meshletIndicesBytes)
   );
-  assertSameBuffer(jsonData, meshletIndices);*/
+  offset += meshletIndicesBytes;
 
-  return { verticesAndAttributes, indices, meshletIndices };
+  // NEW: palette (f32*3) then vertexColorIdx (u16)
+  const paletteCount = jsonObj.paletteCount ?? 1;
+  const paletteBytes = paletteCount * 3 * Float32Array.BYTES_PER_ELEMENT;
+  const palette = new Float32Array(bytesBuffer.slice(offset, offset + paletteBytes));
+  offset += paletteBytes;
+
+  const vertexColorIdx = new Uint16Array(
+    bytesBuffer.slice(offset, offset + mesh.vertexCount * 2)
+  );
+  offset += mesh.vertexCount * 2;
+
+  return { verticesAndAttributes, indices, meshletIndices, palette, vertexColorIdx };
 }
 
 function assertByteSize<T extends Uint32Array | Float32Array>(

@@ -20,6 +20,7 @@ import { DEFAULT_COLOR } from '../../passes/_shaderSnippets/shading.wgsl.ts';
 import { loadObject } from './loadObject.ts';
 import { ObjectLoadingProgressCb } from './types.ts';
 import { CONFIG } from '../../constants.ts';
+import { setScenePalette } from '../scenePalette.ts';
 
 export type LoadedObject = Awaited<ReturnType<typeof loadObject>>;
 export type OnObjectLoadedCb = (
@@ -45,6 +46,8 @@ export async function loadScene(
     device,
     fallbackDiffuseTextureView
   );
+
+  setScenePalette(device, new Float32Array([DEFAULT_COLOR[0], DEFAULT_COLOR[1], DEFAULT_COLOR[2]]));
 
   let debugMeshes: DebugMeshes | undefined = undefined;
   const naniteObjects: NaniteObject[] = [];

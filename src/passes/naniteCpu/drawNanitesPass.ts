@@ -19,7 +19,7 @@ import {
 import { NaniteObject } from '../../scene/naniteObject.ts';
 import { SHADER_CODE, SHADER_PARAMS } from './drawNanitesPass.wgsl.ts';
 import { assertIsGPUTextureView } from '../../utils/webgpu.ts';
-import { getDiffuseTexture } from '../../scene/scene.ts';
+import { bindScenePalette } from '../../scene/scenePalette.ts';
 import { VERTEX_ATTRIBUTES } from '../../scene/GPUOriginalMesh.ts';
 
 export class DrawNanitesPass {
@@ -156,12 +156,10 @@ export class DrawNanitesPass {
   }
 
   private createBindings = (
-    { device, globalUniforms, scene }: PassCtx,
+    { device, globalUniforms }: PassCtx,
     naniteObject: NaniteObject
   ): GPUBindGroup => {
     const b = SHADER_PARAMS.bindings;
-    const diffuseTextureView = getDiffuseTexture(scene, naniteObject);
-    assertIsGPUTextureView(diffuseTextureView);
 
     return assignResourcesToBindings2(
       DrawNanitesPass,
@@ -170,12 +168,9 @@ export class DrawNanitesPass {
       this.renderPipeline,
       [
         globalUniforms.createBindingDesc(b.renderUniforms),
-        {
-          binding: b.instancesTransforms,
-          resource: { buffer: naniteObject.instances.transformsBuffer },
-        },
-        { binding: b.diffuseTexture, resource: diffuseTextureView },
-        { binding: b.sampler, resource: scene.samplerLinear },
+        { binding: b.instancesTransforms, resource: { buffer: naniteObject.instances.transformsBuffer } },
+        naniteObject.buffers.bindVertexColorIdx(b.vertexColorIdx),
+        bindScenePalette(b.scenePalette, device),
       ]
     );
   };
