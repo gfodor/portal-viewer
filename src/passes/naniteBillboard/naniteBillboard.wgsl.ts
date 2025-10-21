@@ -9,7 +9,7 @@ import { BUFFER_DRAWN_INSTANCES_PARAMS } from '../../scene/naniteBuffers/drawnIn
 import { RenderUniformsBuffer } from '../renderUniformsBuffer.ts';
 import { BUFFER_DRAWN_IMPOSTORS_LIST } from '../../scene/naniteBuffers/drawnImpostorsBuffer.ts';
 import * as SHADER_SNIPPETS from '../_shaderSnippets/shaderSnippets.wgls.ts';
-import { SNIPPET_SHADING_PBR } from '../_shaderSnippets/pbr.wgsl.ts';
+import { SNIPPET_SHADING_UNLIT } from '../_shaderSnippets/unlit.wgsl.ts';
 import { SNIPPET_SHADING } from '../_shaderSnippets/shading.wgsl.ts';
 import { BUFFER_INSTANCES } from '../../scene/naniteBuffers/instancesBuffer.ts';
 
@@ -34,8 +34,7 @@ export const SHADER_CODE = () => /* wgsl */ `
 ${RenderUniformsBuffer.SHADER_SNIPPET(b.renderUniforms)}
 ${SNIPPET_DITHER}
 ${SNIPPET_PACKING}
-${SHADER_SNIPPETS.NORMALS_UTILS}
-${SNIPPET_SHADING_PBR}
+${SNIPPET_SHADING_UNLIT}
 ${SNIPPET_SHADING}
 ${SHADER_SNIPPETS.FS_NORMAL_FROM_DERIVATIVES}
 
@@ -136,7 +135,6 @@ const IMPOSTOR_COUNT_INV: f32 = 1.0 / f32(${CONFIG.impostors.views});
 
 struct ImpostorSample {
   diffuse: vec4f,
-  normal: vec3f,
 };
 
 @fragment
@@ -162,31 +160,18 @@ fn main_fs(
   var color: vec4f;
 
   if (shadingMode == ${SHADING_MODE_NORMALS}u) {
-    // ignores impostor1, but it's just a debug mode so..
-    color = vec4f(abs(impostor0.normal), impostor0.diffuse.a);
+    color = vec4f(abs(normalize(fragIn.positionWS.xyz)), impostor0.diffuse.a);
     
   } else if (shadingMode == ${SHADING_MODE_HW_SW_IMPOSTOR}u) {
     color = vec4f(0., 0., 1., impostor0.diffuse.a);
 
   } else {
-    // shading
     var material: Material;
     createDefaultMaterial(&material, fragIn.positionWS);
-    var lights = array<Light, LIGHT_COUNT>();
-    fillLightsData(&lights);
-
-    // impostor 0
-    material.normal = impostor0.normal;
-    material.albedo = impostor0.diffuse.rgb;
-    let c0 = doShading(material, AMBIENT_LIGHT, lights);
-    // impostor 1
-    material.normal = impostor1.normal;
-    material.albedo = impostor1.diffuse.rgb;
-    let c1 = doShading(material, AMBIENT_LIGHT, lights);
-
-    // mix
-    let a = mix(impostor0.diffuse.a, impostor1.diffuse.a, modStr);
-    color = vec4f(mix(c0, c1, modStr), a);
+    material.albedo = fragIn.positionWS.xyz;
+    let baseColor = doShading(material);
+    let alpha = mix(impostor0.diffuse.a, impostor1.diffuse.a, modStr);
+    color = vec4f(baseColor, alpha);
   }
 
   if (color.a < 0.5) { discard; }
@@ -194,14 +179,13 @@ fn main_fs(
 }
 
 
-fn impostorSample(modelMat: mat4x4f, idx: u32, uv: vec2f) -> ImpostorSample {
+fn impostorSample(_modelMat: mat4x4f, idx: u32, uv: vec2f) -> ImpostorSample {
   // e.g. for idx=4 and uv.x=0.7 turn into 4.7 and then divide by IMPOSTOR_COUNT
   let uvX = (f32(idx % IMPOSTOR_COUNT) + uv.x) * IMPOSTOR_COUNT_INV;
   let texValues = textureSample(_diffuseTexture, _sampler, vec2f(uvX, uv.y));
 
   var result: ImpostorSample;
   result.diffuse = unpackColor8888(texValues.r);
-  result.normal = transformNormalToWorldSpace(modelMat, unpackNormal(texValues.g));
   return result;
 }
 `;

@@ -11,7 +11,7 @@ import {
   ImpostorMesh,
   ImpostorRenderer,
 } from './renderImpostors.ts';
-import { DEFAULT_COLOR } from '../../passes/_shaderSnippets/shading.wgsl.ts';
+import { FALLBACK_DIFFUSE_COLOR } from '../../constants.ts';
 import { createFallbackTexture } from '../../utils/textures.ts';
 import { loadObjFile } from '../objLoader.ts';
 import { writePng } from '../../sys_deno/fakeCanvas.ts';
@@ -68,7 +68,10 @@ Deno.test('ImpostorsRenderer', async () => {
     texture: undefined,
   };
 
-  const fallbackDiffuseTexture = createFallbackTexture(device, DEFAULT_COLOR);
+  const fallbackDiffuseTexture = createFallbackTexture(
+    device,
+    FALLBACK_DIFFUSE_COLOR
+  );
   const fallbackDiffuseTextureView = fallbackDiffuseTexture.createView();
   const pass = new ImpostorRenderer(
     device,
