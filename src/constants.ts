@@ -135,7 +135,7 @@ export const CONFIG = {
   ///////////////
   /// CULLING - INSTANCES
   cullingInstances: {
-    enabled: true,
+    enabled: false,
     frustumCulling: true,
     occlusionCulling: true,
   },
