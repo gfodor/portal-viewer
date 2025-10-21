@@ -24,13 +24,15 @@ export function setScenePalette(device: GPUDevice, rgbTriplets: Float32Array) {
     _paletteBuffer = undefined;
   }
   const entryCount = rgbTriplets.length / 3;
-  const paddedBytes = entryCount * 16; // vec3f in storage takes 16 bytes due to alignment.
+  const paddedBytes = Math.max(entryCount, 1) * 16; // ensure at least one stride to satisfy minBindingSize.
   _paletteBuffer = device.createBuffer({
     label: 'scene-palette',
     size: paddedBytes,
     usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
   });
-  device.queue.writeBuffer(_paletteBuffer, 0, rgbTriplets);
+  if (entryCount > 0) {
+    device.queue.writeBuffer(_paletteBuffer, 0, rgbTriplets);
+  }
 }
 
 /** Ensure there's at least a default palette (single grey color) */
