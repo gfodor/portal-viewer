@@ -5,6 +5,7 @@ import { BUFFER_VERTEX_POSITIONS } from '../../scene/naniteBuffers/vertexPositio
 import { RenderUniformsBuffer } from '../renderUniformsBuffer.ts';
 import * as SHADER_SNIPPETS from '../_shaderSnippets/shaderSnippets.wgls.ts';
 import { LINEAR_DEPTH } from '../_shaderSnippets/linearDepth.wgsl.ts';
+import { BUFFER_VERTEX_NORMALS } from '../../scene/naniteBuffers/vertexNormalsBuffer.ts';
 import {
   BUFFER_DRAWN_MESHLETS_SW_PARAMS,
   BUFFER_DRAWN_MESHLETS_LIST,
@@ -36,6 +37,7 @@ export const SHADER_PARAMS = {
     drawnMeshletIds: 5,
     drawnMeshletParams: 6,
     instancesTransforms: 7,
+    vertexNormals: 8,
   },
 };
 
@@ -60,6 +62,7 @@ export const SHADER_CODE = () => /* wgsl */ `
 
 ${SHADER_SNIPPETS.GET_MVP_MAT}
 ${SHADER_SNIPPETS.UTILS}
+${SHADER_SNIPPETS.NORMALS_UTILS}
 ${LINEAR_DEPTH}
 
 ${RenderUniformsBuffer.SHADER_SNIPPET(b.renderUniforms)}
@@ -67,6 +70,7 @@ ${BUFFER_MESHLET_DATA(b.meshletsData)}
 ${BUFFER_DRAWN_MESHLETS_SW_PARAMS(b.drawnMeshletParams, 'read')}
 ${BUFFER_DRAWN_MESHLETS_LIST(b.drawnMeshletIds, 'read')}
 ${BUFFER_VERTEX_POSITIONS(b.vertexPositions)}
+${BUFFER_VERTEX_NORMALS(b.vertexNormals)}
 ${BUFFER_INDEX_BUFFER(b.indexBuffer)}
 ${BUFFER_INSTANCES(b.instancesTransforms)}
 ${BUFFER_SOFTWARE_RASTERIZER_RESULT(b.resultBuffer, 'read_write')}
@@ -148,6 +152,13 @@ fn rasterize(
   // storeResult(viewportSize, vec2u(v0.xy), COLOR_RED); // dbg
   // storeResult(viewportSize, vec2u(v1.xy), COLOR_GREEN); // dbg
   // storeResult(viewportSize, vec2u(v2.xy), COLOR_BLUE); // dbg
+  let vertexN0 = _getVertexNormal(idx0);
+  let vertexN1 = _getVertexNormal(idx1);
+  let vertexN2 = _getVertexNormal(idx2);
+  let n0 = transformNormalToWorldSpace(modelMat, vertexN0);
+  let n1 = transformNormalToWorldSpace(modelMat, vertexN1);
+  let n2 = transformNormalToWorldSpace(modelMat, vertexN2);
+  
   // backface culling - CCW is OK, CW fails
   let triangleArea = -edgeFunction(v0, v1, v2); // negative cause CCW is default in WebGPU
   if (triangleArea < 0.) { return; }
@@ -209,7 +220,9 @@ fn rasterize(
         let C2 = CX2 / triangleArea2; // for vertex 2
         
         let depth: f32 = v0_NDC.z * C0 + v1_NDC.z * C1 + v2_NDC.z * C2;
-        let value = createPayload(depth);
+        let n: vec3f = normalize(n0 * C0 + n1 * C1 + n2 * C2); // [-1, 1]
+        
+        let value = createPayload(depth, n);
         storeResult(viewportSize, vec2u(u32(x), u32(y)), value);
       }
 
@@ -244,10 +257,25 @@ fn edgeFunction(v0: vec2f, v1: vec2f, p: vec2f) -> f32 {
 
 const U16_MAX: f32 = 65535.0;
 
-fn createPayload(depth0: f32) -> u32 {
+fn createPayload(depth0: f32, n: vec3f) -> u32 {
+  // TODO [IGNORE] We could also store color data in 565 format instead of normals.
+  //      But HDR would wreck us. So tonemap here (and also in hw rasterizer)?
+  //      Feels like crap.
+
+  // encode depth in 16bits
+  // let depth = linearizeDepth_0_1(depth0); // debug, otherwise non-linear depth is not visible
   let depth = 1.0 - depth0; // reverse so we can take max instead of min. The buffer clear set all values to 0, so can't use min
-  let depthU16 = clamp(depth * U16_MAX, 0., U16_MAX - 1);
-  return u32(depthU16) << 16;
+  let depthU16 = clamp(depth * U16_MAX, 0., U16_MAX - 1); // depth in range fit for u16
+
+  // encode normals. We could use pack4x8snorm(), but too lazy to debug
+  // let n_0_1 = n * 0.5 + 0.5; // [0-1] // VERSION 0: NO OCT. ENCODED, XY ONLY
+  let n_0_1 = encodeOctahedronNormal(n); // this has some edge cases, but as entire thing is a hack around lack of atomic<u64>, I do not care
+  let nPacked: u32 = (
+    (u32(n_0_1.x * 255) << 8) |
+     u32(n_0_1.y * 255)
+  );
+
+  return (u32(depthU16) << 16) | nPacked;
 }
 
 fn debugBarycentric(C0: f32, C1: f32, C2: f32) -> u32 {

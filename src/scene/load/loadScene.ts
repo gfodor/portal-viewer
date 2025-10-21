@@ -16,9 +16,10 @@ import { NaniteInstancesData, createInstancesData } from '../instancesData.ts';
 import { ImpostorRenderer } from '../renderImpostors/renderImpostors.ts';
 import { DebugMeshes, Scene } from '../scene.ts';
 import { createFallbackTexture, createSampler } from '../../utils/textures.ts';
+import { DEFAULT_COLOR } from '../../passes/_shaderSnippets/shading.wgsl.ts';
 import { loadObject } from './loadObject.ts';
 import { ObjectLoadingProgressCb } from './types.ts';
-import { CONFIG, FALLBACK_DIFFUSE_COLOR } from '../../constants.ts';
+import { CONFIG } from '../../constants.ts';
 
 export type LoadedObject = Awaited<ReturnType<typeof loadObject>>;
 export type OnObjectLoadedCb = (
@@ -36,10 +37,7 @@ export async function loadScene(
   const sceneObjectDefs = getSceneDef(device, sceneName);
 
   // fallback texture
-  const fallbackDiffuseTexture = createFallbackTexture(
-    device,
-    FALLBACK_DIFFUSE_COLOR
-  );
+  const fallbackDiffuseTexture = createFallbackTexture(device, DEFAULT_COLOR);
   const fallbackDiffuseTextureView = fallbackDiffuseTexture.createView();
   const samplerNearest = createSampler(device, 'nearest');
   const samplerLinear = createSampler(device, 'linear');

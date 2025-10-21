@@ -12,6 +12,8 @@ import {
 import { PassCtx } from '../passCtx.ts';
 import { NaniteObject } from '../../scene/naniteObject.ts';
 import { SHADER_CODE, SHADER_PARAMS } from './rasterizeHwPass.wgsl.ts';
+import { getDiffuseTexture } from '../../scene/scene.ts';
+import { assertIsGPUTextureView } from '../../utils/webgpu.ts';
 
 export class RasterizeHwPass {
   public static NAME: string = 'RasterizeHwPass';
@@ -85,11 +87,13 @@ export class RasterizeHwPass {
   }
 
   private createBindings = (
-    { device, globalUniforms }: PassCtx,
+    { device, globalUniforms, scene }: PassCtx,
     naniteObject: NaniteObject
   ): GPUBindGroup => {
     const b = SHADER_PARAMS.bindings;
     const buffers = naniteObject.buffers;
+    const diffuseTextureView = getDiffuseTexture(scene, naniteObject);
+    assertIsGPUTextureView(diffuseTextureView);
 
     return assignResourcesToBindings2(
       RasterizeHwPass,
@@ -102,7 +106,11 @@ export class RasterizeHwPass {
         buffers.bindDrawnMeshletsList(b.drawnMeshletIds),
         naniteObject.bindInstanceTransforms(b.instancesTransforms),
         buffers.bindVertexPositions(b.vertexPositions),
+        buffers.bindVertexNormals(b.vertexNormals),
+        buffers.bindVertexUVs(b.vertexUV),
         buffers.bindIndexBuffer(b.indexBuffer),
+        { binding: b.diffuseTexture, resource: diffuseTextureView },
+        { binding: b.sampler, resource: scene.samplerLinear },
       ]
     );
   };

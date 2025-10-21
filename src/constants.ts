@@ -53,8 +53,6 @@ export const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
  */
 export const HDR_RENDER_TEX_FORMAT: GPUTextureFormat = 'rgba16float';
 
-export const FALLBACK_DIFFUSE_COLOR: [number, number, number] = [0.5, 0.5, 0.5];
-
 /** 4 for Vec4, 3 for Vec3. ATM using Vec3  */
 export const CO_PER_VERTEX: number = 3;
 /** Give a name to a random magic value '3'. Surely, number of points in a triangle can change someday!  */
