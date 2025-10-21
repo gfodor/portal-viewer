@@ -236,7 +236,7 @@ export const CONFIG = {
        * I would refuse to spend hours debugging thinking it's a disappearing meshlet.
        * Just use normal 3D software?
        */
-      allowHardwareBackfaceCull: true,
+      allowHardwareBackfaceCull: false,
     },
   },
 };

@@ -9,8 +9,7 @@ import { BUFFER_DRAWN_INSTANCES_PARAMS } from '../../scene/naniteBuffers/drawnIn
 import { RenderUniformsBuffer } from '../renderUniformsBuffer.ts';
 import { BUFFER_DRAWN_IMPOSTORS_LIST } from '../../scene/naniteBuffers/drawnImpostorsBuffer.ts';
 import * as SHADER_SNIPPETS from '../_shaderSnippets/shaderSnippets.wgls.ts';
-import { SNIPPET_SHADING_PBR } from '../_shaderSnippets/pbr.wgsl.ts';
-import { SNIPPET_SHADING } from '../_shaderSnippets/shading.wgsl.ts';
+import { SNIPPET_SHADING_UNLIT } from '../_shaderSnippets/unlit.wgsl.ts';
 import { BUFFER_INSTANCES } from '../../scene/naniteBuffers/instancesBuffer.ts';
 
 export const SHADER_PARAMS = {
@@ -35,9 +34,7 @@ ${RenderUniformsBuffer.SHADER_SNIPPET(b.renderUniforms)}
 ${SNIPPET_DITHER}
 ${SNIPPET_PACKING}
 ${SHADER_SNIPPETS.NORMALS_UTILS}
-${SNIPPET_SHADING_PBR}
-${SNIPPET_SHADING}
-${SHADER_SNIPPETS.FS_NORMAL_FROM_DERIVATIVES}
+${SNIPPET_SHADING_UNLIT}
 
 // for bounding sphere
 ${BUFFER_DRAWN_INSTANCES_PARAMS(b.wholeObjectCullData, 'read')}
@@ -169,24 +166,8 @@ fn main_fs(
     color = vec4f(0., 0., 1., impostor0.diffuse.a);
 
   } else {
-    // shading
-    var material: Material;
-    createDefaultMaterial(&material, fragIn.positionWS);
-    var lights = array<Light, LIGHT_COUNT>();
-    fillLightsData(&lights);
-
-    // impostor 0
-    material.normal = impostor0.normal;
-    material.albedo = impostor0.diffuse.rgb;
-    let c0 = doShading(material, AMBIENT_LIGHT, lights);
-    // impostor 1
-    material.normal = impostor1.normal;
-    material.albedo = impostor1.diffuse.rgb;
-    let c1 = doShading(material, AMBIENT_LIGHT, lights);
-
-    // mix
     let a = mix(impostor0.diffuse.a, impostor1.diffuse.a, modStr);
-    color = vec4f(mix(c0, c1, modStr), a);
+    color = vec4f(unlitColor(), a);
   }
 
   if (color.a < 0.5) { discard; }

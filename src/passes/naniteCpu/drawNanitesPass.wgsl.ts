@@ -1,8 +1,7 @@
 import { SHADING_MODE_NORMALS } from '../../constants.ts';
 import { BUFFER_INSTANCES } from '../../scene/naniteBuffers/instancesBuffer.ts';
-import { SNIPPET_SHADING_PBR } from '../_shaderSnippets/pbr.wgsl.ts';
+import { SNIPPET_SHADING_UNLIT } from '../_shaderSnippets/unlit.wgsl.ts';
 import * as SHADER_SNIPPETS from '../_shaderSnippets/shaderSnippets.wgls.ts';
-import { SNIPPET_SHADING } from '../_shaderSnippets/shading.wgsl.ts';
 import { RenderUniformsBuffer } from '../renderUniformsBuffer.ts';
 
 export const SHADER_PARAMS = {
@@ -23,10 +22,8 @@ export const SHADER_CODE = () => /* wgsl */ `
 
 ${SHADER_SNIPPETS.GET_MVP_MAT}
 ${SHADER_SNIPPETS.GET_RANDOM_COLOR}
-${SHADER_SNIPPETS.FS_NORMAL_FROM_DERIVATIVES}
 ${SHADER_SNIPPETS.NORMALS_UTILS}
-${SNIPPET_SHADING_PBR}
-${SNIPPET_SHADING}
+${SNIPPET_SHADING_UNLIT}
 
 ${RenderUniformsBuffer.SHADER_SNIPPET(b.renderUniforms)}
 ${BUFFER_INSTANCES(b.instancesTransforms)}
@@ -82,15 +79,7 @@ fn main_fs(fragIn: VertexOutput) -> @location(0) vec4<f32> {
     color = abs(normalize(fragIn.normalWS));
     
   } else {
-    var material: Material;
-    createDefaultMaterial(&material, fragIn.positionWS);
-    material.normal = normalize(fragIn.normalWS);
-    material.albedo = textureSample(_diffuseTexture, _sampler, fragIn.uv).rgb;
-    
-    // shading
-    var lights = array<Light, LIGHT_COUNT>();
-    fillLightsData(&lights);
-    color = doShading(material, AMBIENT_LIGHT, lights);
+    color = unlitColor();
   }
 
   return vec4(color.xyz, 1.0);
