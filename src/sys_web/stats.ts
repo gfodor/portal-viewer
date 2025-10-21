@@ -52,17 +52,25 @@ class Stats {
   public deltaTimeMS = 0;
   private deltaTimeSmoothMS: number | undefined = undefined;
   // HTML
-  private parentEl: HTMLElement;
+  private parentEl: HTMLElement | undefined;
   private lastDOMUpdate: number = 0;
 
   constructor() {
-    // deno-lint-ignore no-window
-    if (window && window.document) {
-      this.parentEl = window.document.getElementById('stats-window')!;
+    const hasDocument =
+      typeof globalThis !== 'undefined' &&
+      // deno-lint-ignore no-explicit-any
+      typeof (globalThis as any).document !== 'undefined';
+    if (hasDocument) {
+      // deno-lint-ignore no-explicit-any
+      const doc = (globalThis as any).document as Partial<Document>;
+      this.parentEl =
+        typeof doc.getElementById === 'function'
+          ? (doc.getElementById('stats-window') ?? undefined)
+          : undefined;
       this.frameStart = getProfilerTimestamp();
       this.lastDOMUpdate = this.frameStart;
     } else {
-      this.parentEl = undefined!;
+      this.parentEl = undefined;
     }
   }
 
@@ -70,7 +78,9 @@ class Stats {
     this.values[name] = value;
   }
 
-  show = () => showHtmlEl(this.parentEl);
+  show = () => {
+    if (this.parentEl) showHtmlEl(this.parentEl);
+  };
 
   onBeginFrame = () => {
     this.frameStart = getProfilerTimestamp();
@@ -100,6 +110,8 @@ class Stats {
   };
 
   private renderStats = () => {
+    if (!this.parentEl) return;
+
     const statsChildrenEls: HTMLElement[] = Array.from(
       this.parentEl.children
       // deno-lint-ignore no-explicit-any
@@ -149,9 +161,13 @@ class Stats {
     );
 
     if (!el) {
-      el = document.createElement('p');
+      const doc = (globalThis as typeof globalThis & {
+        document?: { createElement?: (tag: string) => HTMLElement };
+      }).document;
+      if (!doc?.createElement) return el as unknown as HTMLElement;
+      el = doc.createElement('p');
       el.setAttribute(STATS_ATTR, name);
-      this.parentEl.appendChild(el);
+      this.parentEl?.appendChild(el);
     }
     opts.el = el;
     return el;
@@ -167,6 +183,7 @@ class Stats {
   }
 
   setElVisible(el: HTMLElement, nextVisible: boolean) {
+    if (!this.parentEl) return;
     if (nextVisible && !isHtmlElVisible(el)) {
       // console.log('setElVisible', el, nextVisible);
       showHtmlEl(el);

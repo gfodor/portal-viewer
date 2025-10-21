@@ -29,6 +29,24 @@ import { downloadDrawnImpostorsBuffer } from './scene/naniteBuffers/drawnImposto
 import { ObjectLoadingProgressCb } from './scene/load/types.ts';
 import { applySearchParams } from './sys_web/searchParams.ts';
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (event) => {
+    const err = event.error || new Error(String(event.message));
+    console.error('Global window error:', err);
+    showErrorMessage(err instanceof Error ? err.message : String(err), err);
+  });
+
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason ?? new Error('Unhandled rejection');
+    console.error('Unhandled promise rejection:', reason);
+    if (reason instanceof Error) {
+      showErrorMessage(reason.message, reason);
+    } else {
+      showErrorMessage(String(reason), reason);
+    }
+  });
+}
+
 // const SCENE_FILE: SceneName = 'bunnySingle';
 // const SCENE_FILE: SceneName = 'bunnyRow';
 // const SCENE_FILE: SceneName = 'bunny1b';
@@ -47,12 +65,19 @@ const SCENE_FILE: SceneName = 'jinxCombined'; // jinx
 // const SCENE_FILE: SceneName = 'plane';
 
 (async function () {
-  const sceneFile = applySearchParams(CONFIG, SCENE_FILE);
+  let sceneFile: SceneName;
+  try {
+    sceneFile = applySearchParams(CONFIG, SCENE_FILE);
+  } catch (err) {
+    console.error('applySearchParams failed:', err);
+    showErrorMessage(err instanceof Error ? err.message : String(err), err);
+    throw err;
+  }
 
   // GPUDevice
   const device = await createGpuDevice();
   if (!device) {
-    showErrorMessage();
+    showErrorMessage(undefined, new Error('WebGPU device unavailable'));
     return;
   }
   const errorSystem = createErrorSystem(device);
@@ -78,7 +103,7 @@ const SCENE_FILE: SceneName = 'jinxCombined'; // jinx
     showHtmlEl(loaderEl);
     scene = await loadSceneFile(device, sceneFile);
   } catch (e) {
-    showErrorMessage(e.message);
+    showErrorMessage(e instanceof Error ? e.message : String(e), e);
     throw e;
   } finally {
     hideHtmlEl(loaderEl);
@@ -101,7 +126,7 @@ const SCENE_FILE: SceneName = 'jinxCombined'; // jinx
   // init ended, report errors
   const lastError = await errorSystem.reportErrorScopeAsync();
   if (lastError) {
-    showErrorMessage(lastError);
+    showErrorMessage(lastError, new Error(lastError));
     return;
   }
 
@@ -152,7 +177,7 @@ const SCENE_FILE: SceneName = 'jinxCombined'; // jinx
   requestAnimationFrame(frame);
 
   function onRenderFrameError(lastError: string): never {
-    showErrorMessage(lastError);
+    showErrorMessage(lastError, new Error(lastError));
     done = true;
     throw new Error(lastError);
   }
@@ -202,11 +227,16 @@ function loadSceneFile(device: GPUDevice, sceneName: SceneName) {
   return loadScene(device, sceneName, progCb);
 }
 
-function showErrorMessage(msg?: string) {
-  hideHtmlEl(document.getElementById('gpuCanvas'));
-  showHtmlEl(document.getElementById('no-webgpu'), 'flex');
+function showErrorMessage(msg?: string, err?: unknown) {
+  const canvasEl = document.getElementById('gpuCanvas');
+  canvasEl && hideHtmlEl(canvasEl);
+  const noWebGpuEl = document.getElementById('no-webgpu');
+  noWebGpuEl && showHtmlEl(noWebGpuEl, 'flex');
   if (msg) {
-    document.getElementById('error-msg')!.textContent = msg;
+    const msgEl = document.getElementById('error-msg');
+    if (msgEl) msgEl.textContent = msg;
+    const errorObj = err instanceof Error ? err : new Error(msg);
+    console.error('Renderer error:', msg, errorObj.stack || errorObj);
   }
 }
 

@@ -38,8 +38,9 @@ export const BYTES_MAT4 = BYTES_F32 * 16;
 export const NANO_TO_MILISECONDS = 0.000001;
 export const MILISECONDS_TO_SECONDS = 0.001;
 
-// deno-lint-ignore no-window-prefix no-window
-export const IS_DENO = window.Deno !== undefined;
+const GLOBAL_SCOPE = globalThis as typeof globalThis & { Deno?: unknown };
+
+export const IS_DENO = typeof GLOBAL_SCOPE.Deno !== 'undefined';
 export const IS_BROWSER = !IS_DENO;
 export const IS_WGPU = IS_DENO;
 
@@ -104,11 +105,11 @@ export const CONFIG = {
   ///////////////
   /// CAMERA
   /** Camera rotation sensitivity */
-  rotationSpeed: 1,
+  rotationSpeed: 0.4,
   /** Camera movement sensitivity */
-  movementSpeed: 3,
+  movementSpeed: 1.2,
   /** Camera movement sensitivity when pressing SPEED BUTTON */
-  movementSpeedFaster: 20,
+  movementSpeedFaster: 8,
 
   ///////////////
   /// DEBUG DISPLAY MODES
@@ -180,7 +181,7 @@ export const CONFIG = {
   /// NANITE
   nanite: {
     preprocess: {
-      meshletMaxVertices: 64,
+      meshletMaxVertices: 255,
       meshletMaxTriangles: 128,
       meshletBackfaceCullingConeWeight: 1.0,
       /** Reduce triangle count per each level. */

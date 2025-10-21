@@ -1,3 +1,4 @@
+import './sys_deno/polyfills.ts';
 import { getRowPadding, createCapture } from 'std/webgpu';
 import { parseArgs } from 'jsr:@std/cli/parse-args';
 

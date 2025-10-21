@@ -154,17 +154,19 @@ export async function createNaniteMeshlets(
         return indices.map((i) => currentMeshlets[i]);
       });
     }
-    if (DEBUG) {
-      // prettier-ignore
-      console.log(
-        `[LOD ${lodLevel}] Starting with ${currentMeshlets.length} meshlets.`,
-        `Partition into groups of <=4 meshlets:`, partitioned
-      );
-    }
+    // Log upfront how many groups we will process.
+    console.log(
+      `[LOD ${lodLevel}] Partitioned ${currentMeshlets.length} meshlets into ${partitioned.length} groups`
+    );
 
     // 2. for each group of 4 meshlets
     const newlyCreatedMeshlets: MeshletWIP[] = [];
-    for (const childMeshletGroup of partitioned) {
+    const totalGroups = partitioned.length;
+    const progressLogEveryPercent = Math.max(1, Math.floor(totalGroups / 20));
+    const progressLogEveryFixed = Math.max(1, Math.floor(totalGroups / 100));
+    let lastProgressLogTime = performance.now();
+    for (let groupIdx = 0; groupIdx < totalGroups; groupIdx++) {
+      const childMeshletGroup = partitioned[groupIdx];
       // 2.1 [GROUP] merge triangles from all meshlets in the group
       const megaMeshlet: Uint32Array = mergeMeshlets(...childMeshletGroup);
 
@@ -176,7 +178,7 @@ export async function createNaniteMeshlets(
       const simplifiedMesh = await simplifyMesh(parsedMesh, megaMeshlet, {
         targetIndexCount,
         targetError: simplificationTargetError,
-        lockBorders: true, // important!
+        lockBorders: false,
       });
 
       // AKA percent of triangles still left after simplify.
@@ -231,6 +233,24 @@ export async function createNaniteMeshlets(
         // childMeshlet.maxSiblingsError = childrenError; // NO! DO NOT EVER TOUCH THIS
       });
       newlyCreatedMeshlets.push(...newMeshlets);
+
+      const processed = groupIdx + 1;
+      if (totalGroups > 1) {
+        const now = performance.now();
+        const percent = Math.round((processed / totalGroups) * 100);
+        const shouldLog =
+          processed === 1 ||
+          processed === totalGroups ||
+          processed % progressLogEveryPercent === 0 ||
+          processed % progressLogEveryFixed === 0 ||
+          now - lastProgressLogTime > 5_000;
+        if (shouldLog) {
+          console.log(
+            `[LOD ${lodLevel}] Simplification progress: ${processed}/${totalGroups} groups (~${percent}%)`
+          );
+          lastProgressLogTime = now;
+        }
+      }
     }
 
     // check if the base mesh (LOD level 0) is even simplify-able into LOD level 1

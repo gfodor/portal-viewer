@@ -26,6 +26,8 @@ const OBJECTS = {
   jinxFace: { file: 'jinx/jinx_face.obj', scale: 1, texture: 'jinx/jinx_face.png' },
   jinxHair: { file: 'jinx/jinx_hair.obj', scale: 1, texture: 'jinx/jinx_hair.png' },
   jinxCombined: { file: 'jinx-combined/jinx-combined.obj', scale: 1, texture: 'jinx-combined/jinx-combined.png' },
+  world: { file: 'world.obj', scale: 1 },
+  worldJson: { file: 'world.json', scale: 1 },
 };
 export type SceneObjectName = keyof typeof OBJECTS;
 
@@ -83,6 +85,8 @@ export const SCENES = {
     ] as SceneObjectName[],
     instances: createGrid(100, 100, 1.0),
   },
+  world: [sceneModel('world', 1, 1)],
+  worldJson: [sceneModel('worldJson', 1, 1)],
 };
 
 export type SceneName = keyof typeof SCENES;

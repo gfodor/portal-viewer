@@ -13,7 +13,8 @@
     "fs": "https://deno.land/std@0.224.0/fs/mod.ts",
     "assert": "https://deno.land/std@0.224.0/assert/mod.ts",
     "deep-merge": "https://deno.land/std@0.224.0/collections/deep_merge.ts",
-    "webgl-obj-loader": "npm:webgl-obj-loader@2.0.8"
+    "webgl-obj-loader": "npm:webgl-obj-loader@2.0.8",
+    "dat.gui": "npm:dat.gui@0.7.9"
   },
   "test": {
     "exclude": ["src/web"]
